@@ -20,6 +20,24 @@ allowed_commands:
       - branch
       - shortlog
       - show
+  podman:
+    path: /usr/bin/podman
+    description: "Podman container management"
+    default_args: []
+    allowed_subcommands:
+      - ps
+      - run
+      - start
+      - stop
+  podman-compose:
+    path: /usr/bin/podman-compose
+    description: "Podman compose operations"
+    default_args: []
+    allowed_subcommands:
+      - up
+      - down
+      - start
+      - stop
 
 allowed_folders:
   - /workspace/project/**

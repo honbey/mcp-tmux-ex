@@ -181,9 +181,90 @@ def format_git_output(subcommand: str, raw: str, path: str) -> str:
         else:
             result += "_no commits_\n"
 
+    return result
+
+
+def _parse_podman_ps(raw: str) -> list[dict[str, str]]:
+    lines = raw.strip().split("\n")
+    entries: list[dict[str, str]] = []
+    header_idx = None
+    header_names = [
+        "CONTAINER ID",
+        "IMAGE",
+        "COMMAND",
+        "CREATED",
+        "STATUS",
+        "PORTS",
+        "NAMES",
+    ]
+
+    for i, line in enumerate(lines):
+        if line.startswith("CONTAINER ID"):
+            header_idx = i
+            break
+
+    if header_idx is None:
+        return entries
+
+    header = lines[header_idx]
+    col_starts: list[int] = []
+    for name in header_names:
+        pos = header.find(name)
+        if pos >= 0:
+            col_starts.append(pos)
+
+    col_names = ["ID", "Image", "Command", "Created", "Status", "Ports", "Names"]
+    for line in lines[header_idx + 1 :]:
+        if not line.strip():
+            continue
+        entry: dict[str, str] = {}
+        for i, col_name in enumerate(col_names):
+            start = col_starts[i]
+            end = col_starts[i + 1] if i + 1 < len(col_starts) else len(line)
+            entry[col_name] = line[start:end].strip()
+        entries.append(entry)
+
+    return entries
+
+
+def format_podman_output(subcommand: str, raw: str) -> str:
+    result = f"## podman {subcommand}\n\n"
+
+    if subcommand == "ps":
+        entries = _parse_podman_ps(raw)
+        if not entries:
+            result += "_no containers_\n"
+        else:
+            col_names = ["ID", "Image", "Command", "Created", "Status", "Ports", "Names"]
+            widths = {col: len(col) for col in col_names}
+            for entry in entries:
+                for col in col_names:
+                    widths[col] = max(widths[col], len(entry.get(col, "")))
+
+            def _cell(value: str, width: int) -> str:
+                return f" {value} " + " " * (width - len(value))
+
+            result += "|" + "|".join(_cell(col, widths[col]) for col in col_names) + "|\n"
+            result += "|" + "|".join("-" * (widths[col] + 2) for col in col_names) + "|\n"
+            for entry in entries:
+                result += (
+                    "|"
+                    + "|".join(
+                        _cell(entry.get(col, ""), widths[col]) for col in col_names
+                    )
+                    + "|\n"
+                )
     else:
         result += "```\n"
         result += raw
         result += "\n```\n"
 
+    return result
+
+
+def format_podman_compose_output(subcommand: str, raw: str, path: str) -> str:
+    result = f"## podman-compose {subcommand} {path}\n\n"
+    result += "```\n"
+    result += raw
+    result += "\n```\n"
     return result

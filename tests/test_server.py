@@ -1,6 +1,7 @@
 import asyncio
 import os
 import sys
+from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -70,11 +71,97 @@ async def test_security():
         print(f"git push blocked: {e}")
 
 
+def test_podman_ps_parser():
+    from src.formatter import _parse_podman_ps
+
+    raw = """CONTAINER ID  IMAGE                                          COMMAND               CREATED       STATUS               PORTS                                         NAMES
+e38bfc9add6a  localhost/anki-sync:25.09.4                    anki-sync-server      4 weeks ago   Up 8 days            0.0.0.0:1105->8080/tcp                        anki-sync
+8a683beeb474  docker.io/valkey/valkey:9-alpine               valkey-server --s...  4 weeks ago   Up 8 days            127.0.0.1:1201->6379/tcp                      valkey
+"""
+    entries = _parse_podman_ps(raw)
+    assert len(entries) == 2
+    assert entries[0]["ID"] == "e38bfc9add6a"
+    assert entries[0]["Image"] == "localhost/anki-sync:25.09.4"
+    assert entries[0]["Names"] == "anki-sync"
+    assert entries[1]["ID"] == "8a683beeb474"
+    assert entries[1]["Names"] == "valkey"
+    print("=== test_podman_ps_parser passed ===")
+
+
+def test_podman_ps_formatter():
+    from src.formatter import format_podman_output
+
+    raw = """CONTAINER ID  IMAGE               COMMAND               CREATED             STATUS                         PORTS                         NAMES
+e38bfc9add6a  alpine:latest       echo hello             4 weeks ago         Up 8 days                      0.0.0.0:1105->8080/tcp        test
+"""
+    result = format_podman_output("ps", raw)
+    assert "| ID " in result
+    assert "| e38bfc9add6a" in result
+    assert "| alpine:latest" in result
+    assert "test" in result
+    print("=== test_podman_ps_formatter passed ===")
+
+
+@patch("src.executor.subprocess.run")
+def test_podman_command_mock(mock_run):
+    from src.executor import run_podman
+
+    mock_run.return_value = MagicMock(
+        stdout="CONTAINER ID  IMAGE               COMMAND               CREATED             STATUS                         PORTS                         NAMES\ne38bfc9add6a  alpine:latest       echo hello             4 weeks ago         Up 8 days                      0.0.0.0:1105->8080/tcp        test\n",
+        stderr="",
+        returncode=0,
+    )
+    result = run_podman("ps")
+    assert "e38bfc9add6a" in result
+    assert "alpine:latest" in result
+    print("=== test_podman_command_mock passed ===")
+
+
+@patch("src.executor.subprocess.run")
+def test_podman_compose_command_mock(mock_run):
+    from src.executor import run_podman_compose
+
+    mock_run.return_value = MagicMock(
+        stdout="Container test started\n",
+        stderr="",
+        returncode=0,
+    )
+    result = run_podman_compose("up", "/workspace/project")
+    assert "Container test started" in result
+    print("=== test_podman_compose_command_mock passed ===")
+
+
+async def test_podman_tool_registered():
+    from src.tools.podman_tool import mcp as podman_mcp
+
+    async with Client(podman_mcp) as client:
+        tools = await client.list_tools()
+        names = [t.name for t in tools]
+        assert "podman_command" in names
+        print("=== test_podman_tool_registered passed ===")
+
+
+async def test_podman_compose_tool_registered():
+    from src.tools.podman_compose_tool import mcp as compose_mcp
+
+    async with Client(compose_mcp) as client:
+        tools = await client.list_tools()
+        names = [t.name for t in tools]
+        assert "podman_compose_command" in names
+        print("=== test_podman_compose_tool_registered passed ===")
+
+
 async def main():
     await test_ls()
     await test_git_log()
     await test_git_status()
     await test_security()
+    test_podman_ps_parser()
+    test_podman_ps_formatter()
+    test_podman_command_mock()
+    test_podman_compose_command_mock()
+    await test_podman_tool_registered()
+    await test_podman_compose_tool_registered()
 
 
 if __name__ == "__main__":
