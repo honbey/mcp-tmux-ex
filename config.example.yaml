@@ -6,9 +6,11 @@ server:
 
 allowed_commands:
   ls:
+    path: /bin/ls
     description: "List directory contents"
     default_args: ["-la"]
   git:
+    path: /usr/bin/git
     description: "Git operations"
     default_args: []
     allowed_subcommands:

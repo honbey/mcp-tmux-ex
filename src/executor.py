@@ -29,7 +29,7 @@ def run_ls(path: str) -> str:
     cmd_config = config.get_command_config("ls")
     if cmd_config is None:
         raise CommandExecutionError("Command 'ls' is not configured")
-    cmd = ["ls"] + cmd_config.default_args + [real]
+    cmd = [cmd_config.path] + cmd_config.default_args + [real]
 
     try:
         result = subprocess.run(
@@ -63,7 +63,7 @@ def run_git(subcommand: str, path: str) -> str:
     if not os.path.isdir(git_dir):
         raise CommandExecutionError(f"Not a git repository: {path}")
 
-    cmd = ["git", subcommand]
+    cmd = [cmd_config.path, subcommand]
     try:
         result = subprocess.run(
             cmd,

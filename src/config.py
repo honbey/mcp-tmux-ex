@@ -1,3 +1,4 @@
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from fnmatch import fnmatch
@@ -18,6 +19,7 @@ def _match_allowed_folder(real_path: str, pattern: str) -> bool:
 
 @dataclass
 class CommandConfig:
+    path: str
     description: str
     default_args: list[str]
     allowed_subcommands: list[str] | None = None
@@ -77,6 +79,12 @@ class Config:
             if _match_allowed_folder(real, pattern):
                 return True
         return False
+
+    def is_command_executable(self, command: str) -> bool:
+        cmd_config = self.get_command_config(command)
+        if cmd_config is None:
+            return False
+        return os.path.isfile(cmd_config.path) and os.access(cmd_config.path, os.X_OK)
 
 
 _config_path = Path(__file__).resolve().parent.parent / "config.yaml"
