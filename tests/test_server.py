@@ -9,7 +9,7 @@ from fastmcp import Client
 
 
 async def test_ls():
-    from src.tools.ls_tool import mcp as ls_mcp
+    from src.tools.ls import mcp as ls_mcp
 
     async with Client(ls_mcp) as client:
         os.makedirs("/workspace/project/src", exist_ok=True)
@@ -23,7 +23,7 @@ async def test_ls():
 
 
 async def test_git_log():
-    from src.tools.git_tool import mcp as git_mcp
+    from src.tools.git import mcp as git_mcp
 
     async with Client(git_mcp) as client:
         os.chdir("/workspace/project")
@@ -38,7 +38,7 @@ async def test_git_log():
 
 
 async def test_git_status():
-    from src.tools.git_tool import mcp as git_mcp
+    from src.tools.git import mcp as git_mcp
 
     async with Client(git_mcp) as client:
         with open("/workspace/project/src/test.txt", "a") as f:
@@ -135,7 +135,7 @@ def test_podman_compose_command_mock(mock_run):
 
 
 async def test_podman_tool_registered():
-    from src.tools.podman_tool import mcp as podman_mcp
+    from src.tools.podman import mcp as podman_mcp
 
     async with Client(podman_mcp) as client:
         tools = await client.list_tools()
@@ -145,7 +145,7 @@ async def test_podman_tool_registered():
 
 
 async def test_podman_compose_tool_registered():
-    from src.tools.podman_compose_tool import mcp as compose_mcp
+    from src.tools.podman_compose import mcp as compose_mcp
 
     async with Client(compose_mcp) as client:
         tools = await client.list_tools()
