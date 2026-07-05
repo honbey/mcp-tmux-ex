@@ -24,7 +24,7 @@ def _truncate_output(output: str) -> str:
     return output
 
 
-def run_ls(path: str) -> str:
+def run_ls(path: str) -> tuple[str, int]:
     real = _validate_path(path)
     cmd_config = config.get_command_config("ls")
     if cmd_config is None:
@@ -47,10 +47,10 @@ def run_ls(path: str) -> str:
     if result.stderr:
         output += "\n" + result.stderr
 
-    return _truncate_output(output)
+    return (_truncate_output(output), result.returncode)
 
 
-def run_git(subcommand: str, path: str) -> str:
+def run_git(subcommand: str, path: str) -> tuple[str, int]:
     cmd_config = config.get_command_config("git")
     if cmd_config is None or cmd_config.allowed_subcommands is None:
         raise CommandExecutionError("Command 'git' is not configured")
@@ -81,7 +81,7 @@ def run_git(subcommand: str, path: str) -> str:
     if result.stderr:
         output += "\n" + result.stderr
 
-    return _truncate_output(output)
+    return (_truncate_output(output), result.returncode)
 
 
 def run_podman(
@@ -89,7 +89,7 @@ def run_podman(
     all: bool = False,
     image: str = "",
     name: str = "",
-) -> str:
+) -> tuple[str, int]:
     cmd_config = config.get_command_config("podman")
     if cmd_config is None or cmd_config.allowed_subcommands is None:
         raise CommandExecutionError("Command 'podman' is not configured")
@@ -133,10 +133,10 @@ def run_podman(
     if result.stderr:
         output += "\n" + result.stderr
 
-    return _truncate_output(output)
+    return (_truncate_output(output), result.returncode)
 
 
-def run_podman_compose(subcommand: str, path: str) -> str:
+def run_podman_compose(subcommand: str, path: str) -> tuple[str, int]:
     cmd_config = config.get_command_config("podman-compose")
     if cmd_config is None or cmd_config.allowed_subcommands is None:
         raise CommandExecutionError("Command 'podman-compose' is not configured")
@@ -178,4 +178,4 @@ def run_podman_compose(subcommand: str, path: str) -> str:
     if result.stderr:
         output += "\n" + result.stderr
 
-    return _truncate_output(output)
+    return (_truncate_output(output), result.returncode)

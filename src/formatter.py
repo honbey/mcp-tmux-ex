@@ -1,5 +1,5 @@
-def format_ls_output(raw: str, path: str) -> str:
-    lines = raw.strip().split("\n")
+def format_ls_output(output: str, returncode: int, path: str) -> str:
+    lines = output.strip().split("\n")
     dirs = 0
     files = 0
     for line in lines:
@@ -18,8 +18,12 @@ def format_ls_output(raw: str, path: str) -> str:
             files += 1
 
     result = f"## ls {path}\n\n"
+    if returncode == 0:
+        result += "- Execution status: [✓ Success]\n"
+    else:
+        result += f"- Execution status: [✗ Failed] Return code: {returncode}\n"
     result += "```\n"
-    result += raw
+    result += output
     result += "\n```\n\n"
     result += f"> {dirs} dirs · {files} files\n"
     return result
@@ -116,11 +120,15 @@ def _parse_git_shortlog(raw: str) -> list[dict[str, str]]:
     return entries
 
 
-def format_git_output(subcommand: str, raw: str, path: str) -> str:
+def format_git_output(subcommand: str, output: str, returncode: int, path: str) -> str:
     result = f"## git {subcommand} {path}\n\n"
+    if returncode == 0:
+        result += "- Execution status: [✓ Success]\n"
+    else:
+        result += f"- Execution status: [✗ Failed] Return code: {returncode}\n"
 
     if subcommand == "log":
-        entries = _parse_git_log(raw)
+        entries = _parse_git_log(output)
         if not entries:
             result += "_no commits_\n"
         else:
@@ -135,7 +143,7 @@ def format_git_output(subcommand: str, raw: str, path: str) -> str:
                 result += f"\n> {len(entries)} commits total, showing last 10\n"
 
     elif subcommand == "status":
-        entries = _parse_git_status(raw)
+        entries = _parse_git_status(output)
         if entries:
             result += "| Status | File |\n"
             result += "|--------|------|\n"
@@ -143,11 +151,11 @@ def format_git_output(subcommand: str, raw: str, path: str) -> str:
                 result += f"| {entry['status']} | {entry['file']} |\n"
         else:
             result += "```\n"
-            result += raw
+            result += output
             result += "\n```\n"
 
     elif subcommand == "diff":
-        stats = _parse_git_diff_stats(raw)
+        stats = _parse_git_diff_stats(output)
         if stats:
             result += "| File | Additions | Deletions |\n"
             result += "|------|-----------|-----------|\n"
@@ -157,11 +165,11 @@ def format_git_output(subcommand: str, raw: str, path: str) -> str:
                 )
         else:
             result += "```\n"
-            result += raw
+            result += output
             result += "\n```\n"
 
     elif subcommand == "branch":
-        branches = _parse_git_branch(raw)
+        branches = _parse_git_branch(output)
         if branches:
             result += "| Branch | Current |\n"
             result += "|--------|---------|\n"
@@ -172,7 +180,7 @@ def format_git_output(subcommand: str, raw: str, path: str) -> str:
             result += "_no branches_\n"
 
     elif subcommand == "shortlog":
-        entries = _parse_git_shortlog(raw)
+        entries = _parse_git_shortlog(output)
         if entries:
             result += "| Commits | Author |\n"
             result += "|---------|--------|\n"
@@ -227,11 +235,15 @@ def _parse_podman_ps(raw: str) -> list[dict[str, str]]:
     return entries
 
 
-def format_podman_output(subcommand: str, raw: str) -> str:
+def format_podman_output(subcommand: str, output: str, returncode: int) -> str:
     result = f"## podman {subcommand}\n\n"
+    if returncode == 0:
+        result += "- Execution status: [✓ Success]\n"
+    else:
+        result += f"- Execution status: [✗ Failed] Return code: {returncode}\n"
 
     if subcommand == "ps":
-        entries = _parse_podman_ps(raw)
+        entries = _parse_podman_ps(output)
         if not entries:
             result += "_no containers_\n"
         else:
@@ -256,15 +268,19 @@ def format_podman_output(subcommand: str, raw: str) -> str:
                 )
     else:
         result += "```\n"
-        result += raw
+        result += output
         result += "\n```\n"
 
     return result
 
 
-def format_podman_compose_output(subcommand: str, raw: str, path: str) -> str:
+def format_podman_compose_output(subcommand: str, output: str, returncode: int, path: str) -> str:
     result = f"## podman-compose {subcommand} {path}\n\n"
+    if returncode == 0:
+        result += "- Execution status: [✓ Success]\n"
+    else:
+        result += f"- Execution status: [✗ Failed] Return code: {returncode}\n"
     result += "```\n"
-    result += raw
+    result += output
     result += "\n```\n"
     return result

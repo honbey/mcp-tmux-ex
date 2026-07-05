@@ -94,11 +94,12 @@ def test_podman_ps_formatter():
     raw = """CONTAINER ID  IMAGE               COMMAND               CREATED             STATUS                         PORTS                         NAMES
 e38bfc9add6a  alpine:latest       echo hello             4 weeks ago         Up 8 days                      0.0.0.0:1105->8080/tcp        test
 """
-    result = format_podman_output("ps", raw)
+    result = format_podman_output("ps", raw, 0)
     assert "| ID " in result
     assert "| e38bfc9add6a" in result
     assert "| alpine:latest" in result
     assert "test" in result
+    assert "[✓ Success]" in result
     print("=== test_podman_ps_formatter passed ===")
 
 
@@ -111,9 +112,10 @@ def test_podman_command_mock(mock_run):
         stderr="",
         returncode=0,
     )
-    result = run_podman("ps")
-    assert "e38bfc9add6a" in result
-    assert "alpine:latest" in result
+    output, returncode = run_podman("ps")
+    assert "e38bfc9add6a" in output
+    assert "alpine:latest" in output
+    assert returncode == 0
     print("=== test_podman_command_mock passed ===")
 
 
@@ -126,8 +128,9 @@ def test_podman_compose_command_mock(mock_run):
         stderr="",
         returncode=0,
     )
-    result = run_podman_compose("up", "/workspace/project")
-    assert "Container test started" in result
+    output, returncode = run_podman_compose("up", "/workspace/project")
+    assert "Container test started" in output
+    assert returncode == 0
     print("=== test_podman_compose_command_mock passed ===")
 
 

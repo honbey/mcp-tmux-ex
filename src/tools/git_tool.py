@@ -23,5 +23,5 @@ def git_command(
     path: str,
 ) -> str:
     """Run a whitelisted git command in an allowed directory."""
-    raw = run_git(subcommand, path)
-    return format_git_output(subcommand, raw, path)
+    output, returncode = run_git(subcommand, path)
+    return format_git_output(subcommand, output, returncode, path)

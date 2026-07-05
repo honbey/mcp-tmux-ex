@@ -15,5 +15,5 @@ def podman_compose_command(
     path: str,
 ) -> str:
     """Execute podman-compose in an allowed directory."""
-    raw = run_podman_compose(subcommand, path)
-    return format_podman_compose_output(subcommand, raw, path)
+    output, returncode = run_podman_compose(subcommand, path)
+    return format_podman_compose_output(subcommand, output, returncode, path)

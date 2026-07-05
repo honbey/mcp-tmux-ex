@@ -17,5 +17,5 @@ def podman_command(
     name: str = "",
 ) -> str:
     """Execute a whitelisted podman command."""
-    raw = run_podman(subcommand, all=all, image=image, name=name)
-    return format_podman_output(subcommand, raw)
+    output, returncode = run_podman(subcommand, all=all, image=image, name=name)
+    return format_podman_output(subcommand, output, returncode)
