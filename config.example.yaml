@@ -1,0 +1,29 @@
+server:
+  name: mcmcp
+  transport: http
+  host: 127.0.0.1
+  port: 8000
+
+allowed_commands:
+  ls:
+    description: "List directory contents"
+    default_args: ["-la"]
+  git:
+    description: "Git operations"
+    default_args: []
+    allowed_subcommands:
+      - status
+      - diff
+      - log
+      - branch
+      - shortlog
+      - show
+
+allowed_folders:
+  - /workspace/project/**
+  - /workspace/project/src/**
+  - /workspace/project/tests/**
+
+execution:
+  timeout_seconds: 30
+  max_output_bytes: 10240
