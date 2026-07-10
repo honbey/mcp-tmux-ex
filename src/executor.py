@@ -179,3 +179,32 @@ def run_podman_compose(subcommand: str, path: str) -> tuple[str, int]:
         output += "\n" + result.stderr
 
     return (_truncate_output(output), result.returncode)
+
+
+def run_cmake(path: str) -> tuple[str, int]:
+    cmd_config = config.get_command_config("cmake")
+    if cmd_config is None:
+        raise CommandExecutionError("Command 'cmake' is not configured")
+
+    real = _validate_path(path)
+
+    cmd = [cmd_config.path] + cmd_config.default_args
+
+    try:
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=config.execution.timeout_seconds,
+            cwd=real,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise CommandExecutionError(
+            f"cmake timed out after {config.execution.timeout_seconds}s"
+        ) from exc
+
+    output = result.stdout
+    if result.stderr:
+        output += "\n" + result.stderr
+
+    return (_truncate_output(output), result.returncode)

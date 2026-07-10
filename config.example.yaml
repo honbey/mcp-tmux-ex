@@ -38,6 +38,10 @@ allowed_commands:
       - down
       - start
       - stop
+  cmake:
+    path: /usr/bin/cmake
+    description: "CMake build"
+    default_args: ["--build", "build"]
 
 allowed_folders:
   - /workspace/project/**

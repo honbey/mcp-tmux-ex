@@ -134,6 +134,21 @@ def test_podman_compose_command_mock(mock_run):
     print("=== test_podman_compose_command_mock passed ===")
 
 
+@patch("src.executor.subprocess.run")
+def test_cmake_command_mock(mock_run):
+    from src.executor import run_cmake
+
+    mock_run.return_value = MagicMock(
+        stdout="Build completed\n",
+        stderr="",
+        returncode=0,
+    )
+    output, returncode = run_cmake("/workspace/project")
+    assert "Build completed" in output
+    assert returncode == 0
+    print("=== test_cmake_command_mock passed ===")
+
+
 async def test_podman_tool_registered():
     from src.tools.podman import mcp as podman_mcp
 
@@ -154,6 +169,16 @@ async def test_podman_compose_tool_registered():
         print("=== test_podman_compose_tool_registered passed ===")
 
 
+async def test_cmake_tool_registered():
+    from src.tools.cmake import mcp as cmake_mcp
+
+    async with Client(cmake_mcp) as client:
+        tools = await client.list_tools()
+        names = [t.name for t in tools]
+        assert "cmake_command" in names
+        print("=== test_cmake_tool_registered passed ===")
+
+
 async def main():
     await test_ls()
     await test_git_log()
@@ -165,6 +190,8 @@ async def main():
     test_podman_compose_command_mock()
     await test_podman_tool_registered()
     await test_podman_compose_tool_registered()
+    await test_cmake_tool_registered()
+    test_cmake_command_mock()
 
 
 if __name__ == "__main__":

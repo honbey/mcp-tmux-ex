@@ -20,6 +20,10 @@ if config.is_command_executable("podman-compose"):
     from .tools.podman_compose import podman_compose_command
     mcp.add_tool(podman_compose_command)
 
+if config.is_command_executable("cmake"):
+    from .tools.cmake import cmake_command
+    mcp.add_tool(cmake_command)
+
 if __name__ == "__main__":
     mcp.run(
         transport=config.server.transport,

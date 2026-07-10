@@ -284,3 +284,15 @@ def format_podman_compose_output(subcommand: str, output: str, returncode: int, 
     result += output
     result += "\n```\n"
     return result
+
+
+def format_cmake_output(output: str, returncode: int, path: str) -> str:
+    result = f"## cmake {path}\n\n"
+    if returncode == 0:
+        result += "- Execution status: [✓ Success]\n"
+    else:
+        result += f"- Execution status: [✗ Failed] Return code: {returncode}\n"
+    result += "```\n"
+    result += output
+    result += "\n```\n"
+    return result
