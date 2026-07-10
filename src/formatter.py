@@ -189,6 +189,11 @@ def format_git_output(subcommand: str, output: str, returncode: int, path: str) 
         else:
             result += "_no commits_\n"
 
+    elif subcommand == "pull":
+        result += "```\n"
+        result += output
+        result += "\n```\n"
+
     return result
 
 

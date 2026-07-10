@@ -50,7 +50,7 @@ def run_ls(path: str) -> tuple[str, int]:
     return (_truncate_output(output), result.returncode)
 
 
-def run_git(subcommand: str, path: str) -> tuple[str, int]:
+def run_git(subcommand: str, path: str, branch: str | None = None) -> tuple[str, int]:
     cmd_config = config.get_command_config("git")
     if cmd_config is None or cmd_config.allowed_subcommands is None:
         raise CommandExecutionError("Command 'git' is not configured")
@@ -64,6 +64,14 @@ def run_git(subcommand: str, path: str) -> tuple[str, int]:
         raise CommandExecutionError(f"Not a git repository: {path}")
 
     cmd = [cmd_config.path, subcommand]
+
+    if subcommand == "pull":
+        if branch is None:
+            branch = "main"
+        if branch not in ("main", "master"):
+            raise CommandExecutionError(f"Pull branch not allowed: {branch}")
+        cmd.extend(["origin", branch])
+
     try:
         result = subprocess.run(
             cmd,

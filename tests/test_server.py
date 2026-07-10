@@ -149,6 +149,53 @@ def test_cmake_command_mock(mock_run):
     print("=== test_cmake_command_mock passed ===")
 
 
+@patch("src.executor.subprocess.run")
+def test_git_pull_mock(mock_run):
+    from src.executor import run_git
+
+    mock_run.return_value = MagicMock(
+        stdout="Already up to date.\n",
+        stderr="",
+        returncode=0,
+    )
+    output, returncode = run_git("pull", "/workspace/project", "main")
+    mock_run.assert_called_once()
+    call_args = mock_run.call_args
+    assert call_args[0][0] == ["/usr/bin/git", "pull", "origin", "main"]
+    assert "Already up to date" in output
+    assert returncode == 0
+    print("=== test_git_pull_mock passed ===")
+
+
+@patch("src.executor.subprocess.run")
+def test_git_pull_mock_master(mock_run):
+    from src.executor import run_git
+
+    mock_run.return_value = MagicMock(
+        stdout="Already up to date.\n",
+        stderr="",
+        returncode=0,
+    )
+    output, returncode = run_git("pull", "/workspace/project", "master")
+    mock_run.assert_called_once()
+    call_args = mock_run.call_args
+    assert call_args[0][0] == ["/usr/bin/git", "pull", "origin", "master"]
+    assert returncode == 0
+    print("=== test_git_pull_mock_master passed ===")
+
+
+def test_git_pull_branch_validation():
+    from src.executor import CommandExecutionError, run_git
+
+    try:
+        run_git("pull", "/workspace/project", "feature-branch")
+    except CommandExecutionError as e:
+        assert "Pull branch not allowed" in str(e)
+        print("=== test_git_pull_branch_validation passed ===")
+    else:
+        raise AssertionError("Expected CommandExecutionError for invalid branch")
+
+
 async def test_podman_tool_registered():
     from src.tools.podman import mcp as podman_mcp
 
@@ -188,6 +235,9 @@ async def main():
     test_podman_ps_formatter()
     test_podman_command_mock()
     test_podman_compose_command_mock()
+    test_git_pull_mock()
+    test_git_pull_mock_master()
+    test_git_pull_branch_validation()
     await test_podman_tool_registered()
     await test_podman_compose_tool_registered()
     await test_cmake_tool_registered()

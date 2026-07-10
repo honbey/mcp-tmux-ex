@@ -19,9 +19,11 @@ def git_command(
         "branch",
         "shortlog",
         "show",
+        "pull",
     ],
     path: str,
+    branch: Literal["main", "master"] = "main",
 ) -> str:
     """Run a whitelisted git command in an allowed directory."""
-    output, returncode = run_git(subcommand, path)
+    output, returncode = run_git(subcommand, path, branch)
     return format_git_output(subcommand, output, returncode, path)
