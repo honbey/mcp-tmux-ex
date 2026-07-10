@@ -1,4 +1,6 @@
 import os
+import shutil
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from fnmatch import fnmatch
@@ -15,6 +17,33 @@ def _match_allowed_folder(real_path: str, pattern: str) -> bool:
         if real_path == prefix or real_path.startswith(prefix + "/"):
             return True
     return fnmatch(real_path, pattern)
+
+
+def _find_config_path() -> str:
+    cwd_config = Path.cwd() / "config.yaml"
+    if cwd_config.is_file():
+        return str(cwd_config)
+
+    if getattr(sys, "frozen", False):
+        exe_dir = Path(sys.executable).parent
+        meipass = Path(sys._MEIPASS)
+    else:
+        exe_dir = Path(__file__).resolve().parent.parent
+        meipass = exe_dir
+
+    exe_config = exe_dir / "config.yaml"
+    if exe_config.is_file():
+        return str(exe_config)
+
+    example_path = meipass / "config.example.yaml"
+    if example_path.is_file():
+        exe_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(example_path, exe_config)
+        return str(exe_config)
+
+    raise FileNotFoundError(
+        "config.yaml not found and no config.example.yaml to generate from"
+    )
 
 
 @dataclass
@@ -87,5 +116,5 @@ class Config:
         return os.path.isfile(cmd_config.path) and os.access(cmd_config.path, os.X_OK)
 
 
-_config_path = Path(__file__).resolve().parent.parent / "config.yaml"
-config = Config.load(str(_config_path))
+_config_path = _find_config_path()
+config = Config.load(_config_path)
