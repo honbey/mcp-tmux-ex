@@ -1,7 +1,9 @@
 import os
+import shutil
 import subprocess
 import uuid
 from pathlib import Path
+from typing import Any, Generator
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -29,11 +31,10 @@ def temp_git_repo(allowed_tmp_path) -> Path:
 
 
 @pytest.fixture
-def allowed_tmp_path() -> Path:
+def allowed_tmp_path() -> Generator[Path, Any, None]:
     base = Path("/workspace/project")
     base.mkdir(parents=True, exist_ok=True)
     d = base / f"pytest-{uuid.uuid4().hex[:8]}"
     d.mkdir()
     yield d
-    import shutil
     shutil.rmtree(d, ignore_errors=True)

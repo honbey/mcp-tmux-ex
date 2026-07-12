@@ -35,12 +35,13 @@ if config.is_command_executable("ls"):
 
 if config.is_command_executable("git"):
     git_cfg = config.get_command_config("git")
+    assert git_cfg is not None
     subcommands = ", ".join(git_cfg.allowed_subcommands or [])
     branches = config.get_tool_allowed_branches("git")
     git_command.__doc__ = (
         "Run a whitelisted git command in an allowed directory.\n\n"
         f"Allowed subcommands: {subcommands}\n"
-        f"Allowed branches: {', '.join(branches)}\n\n"
+        f"Allowed branches: {', '.join(branches or [])}\n\n"
         "Examples:\n"
         "  git_command(subcommand='status', path='project')\n"
         "  git_command(subcommand='log', path='project')\n"
@@ -53,6 +54,7 @@ if config.is_command_executable("git"):
 
 if config.is_command_executable("podman"):
     podman_cfg = config.get_command_config("podman")
+    assert podman_cfg is not None
     subcommands = ", ".join(podman_cfg.allowed_subcommands or [])
     podman_command.__doc__ = (
         "Execute a whitelisted podman command.\n\n"
@@ -70,6 +72,7 @@ if config.is_command_executable("podman"):
 
 if config.is_command_executable("podman-compose"):
     compose_cfg = config.get_command_config("podman-compose")
+    assert compose_cfg is not None
     subcommands = ", ".join(compose_cfg.allowed_subcommands or [])
     podman_compose_command.__doc__ = (
         "Execute podman-compose in an allowed directory.\n\n"

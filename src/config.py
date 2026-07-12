@@ -26,7 +26,7 @@ def _find_config_path() -> str:
 
     if getattr(sys, "frozen", False):
         exe_dir = Path(sys.executable).parent
-        meipass = Path(sys._MEIPASS)
+        meipass = Path(sys._MEIPASS)  # pyright: ignore[reportAttributeAccessIssue]
     else:
         exe_dir = Path(__file__).resolve().parent.parent
         meipass = exe_dir

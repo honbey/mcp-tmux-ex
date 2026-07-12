@@ -32,6 +32,8 @@ def run_git(subcommand: str, path: str, branch: str | None = None) -> tuple[str,
         if allowed_branches and branch not in allowed_branches:
             raise CommandExecutionError(f"Pull branch not allowed: {branch}")
         cmd.extend(["origin", branch])
+    elif subcommand == "diff":
+        cmd.append("--stat")
 
     env = os.environ.copy()
     env.pop("GIT_DIR", None)

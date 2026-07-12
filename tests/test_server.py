@@ -1,5 +1,6 @@
 import os
 import subprocess
+from unittest.mock import patch
 
 import pytest
 from fastmcp import Client
@@ -19,6 +20,7 @@ async def test_ls(allowed_tmp_path):
 
     async with Client(ls_mcp) as client:
         result = await client.call_tool("list_folder", {"path": str(d)})
+        assert result.structured_content is not None
         content = result.structured_content.get("result", "")
         assert "test.txt" in content
 
@@ -30,6 +32,7 @@ async def test_git_log(temp_git_repo):
 
     async with Client(git_mcp) as client:
         result = await client.call_tool("git_command", {"subcommand": "log", "path": str(temp_git_repo)})
+        assert result.structured_content is not None
         content = result.structured_content.get("result", "")
         assert "init" in content
 
@@ -43,6 +46,7 @@ async def test_git_status(temp_git_repo):
 
     async with Client(git_mcp) as client:
         result = await client.call_tool("git_command", {"subcommand": "status", "path": str(temp_git_repo)})
+        assert result.structured_content is not None
         content = result.structured_content.get("result", "")
         assert "file.txt" in content or "Changes" in content or "nothing to commit" in content
 
@@ -340,6 +344,7 @@ async def test_list_allowed_folders_tool():
 
     async with Client(ls_mcp) as client:
         result = await client.call_tool("list_allowed_folders", {})
+        assert result.structured_content is not None
         content = result.structured_content.get("result", "")
         assert "project:" in content
         assert "/workspace/project/**" in content
@@ -353,5 +358,6 @@ async def test_list_folder_by_name(allowed_tmp_path):
 
     async with Client(ls_mcp) as client:
         result = await client.call_tool("list_folder", {"path": str(allowed_tmp_path)})
+        assert result.structured_content is not None
         content = result.structured_content.get("result", "")
         assert "test.txt" in content
