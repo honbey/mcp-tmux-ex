@@ -7,5 +7,6 @@ build/
 .eggs/
 *.egg
 config.yaml
+uv.lock
 *.spec
 .opencode
