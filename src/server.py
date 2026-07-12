@@ -1,6 +1,9 @@
+import sys
+
 from fastmcp import FastMCP
 
 from .config import config
+from .config_audit import audit_config, print_findings
 from .tools import (
     list_folder,
     list_allowed_folders,
@@ -86,7 +89,10 @@ if config.is_command_executable("tmux"):
     allowed = config.get_tool_allowed_commands("tmux")
     if allowed:
         names = ", ".join(entry.name for entry in allowed)
-        subcommands = ", ".join(["create", "send", "ctrl_c", "kill", "list"])
+        subcommands = ", ".join([
+            "create", "send", "ctrl_c", "kill", "list",
+            "create_window", "kill_window", "list_window", "capture",
+        ])
         tmux_command.__doc__ = (
             "Execute a whitelisted tmux command.\n\n"
             f"Allowed subcommands: {subcommands}\n"
@@ -94,14 +100,35 @@ if config.is_command_executable("tmux"):
             "Examples:\n"
             "  tmux_command(subcommand='create', name='session', path='project')\n"
             "  tmux_command(subcommand='send', name='session', command='echo_test')\n"
+            "  tmux_command(subcommand='send', name='session', command='echo_test', window='worker')\n"
+            "  tmux_command(subcommand='capture', name='session', window='worker', lines=100)\n"
             "  tmux_command(subcommand='ctrl_c', name='session')\n"
             "  tmux_command(subcommand='kill', name='session')\n"
-            "  tmux_command(subcommand='list')"
+            "  tmux_command(subcommand='list')\n"
+            "  tmux_command(subcommand='create_window', name='session', window='worker', path='project')\n"
+            "  tmux_command(subcommand='kill_window', name='session', window='worker')\n"
+            "  tmux_command(subcommand='list_window', name='session')"
         )
     mcp.tool(tmux_command)
 
 
 def run():
+    findings = audit_config()
+    print_findings(findings)
+
+    if findings:
+        if sys.stdin.isatty():
+            try:
+                answer = input("Type 'yes' to confirm starting: ")
+            except (EOFError, KeyboardInterrupt):
+                print("Aborted.")
+                return
+            if answer.strip().lower() != "yes":
+                print("Aborted.")
+                return
+        else:
+            print("Non-interactive mode, skipping confirmation.")
+
     mcp.run(
         transport=config.server.transport,
         host=config.server.host,

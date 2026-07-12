@@ -44,7 +44,7 @@ tools:
       - stop
   tmux:
     path: /usr/bin/tmux
-    description: "Tmux session management"
+    description: "Tmux session and window management (create/send/capture/create_window/kill_window/list_window)"
     default_args: []
     allowed_commands:
       - name: echo_test
