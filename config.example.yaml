@@ -1,5 +1,5 @@
 server:
-  name: mcmcp
+  name: mcp-mytools
   transport: http
   host: 127.0.0.1
   port: 8000

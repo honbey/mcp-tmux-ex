@@ -1,5 +1,5 @@
 [project]
-name = "mcmcp"
+name = "mcp-mytools"
 version = "0.0.1"
 description = "My custom MCP server for executing whitelisted commands in allowed folders"
 license = { text = "MIT" }
@@ -14,7 +14,7 @@ dependencies = [
 ]
 
 [project.scripts]
-mcmcp = "src.server:run"
+mcp-mytools = "src.server:run"
 
 [build-system]
 requires = ["hatchling"]

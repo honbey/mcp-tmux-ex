@@ -1,4 +1,4 @@
-# mcmcp
+# mcp-mytools
 
 基于 [FastMCP](https://github.com/PrefectHQ/fastmcp) 的自定义 MCP server，在 `allowed_folders` 白名单内执行受限命令。
 
@@ -14,12 +14,12 @@
 
 ```bash
 git clone <repo-url>
-cd mcmcp
+cd mcp-mytools
 cp config.example.yaml config.yaml   # 编辑配置，见下方 Configuration
 uv run python main.py
 # Optional
-pyinstaller --onefile --name mcmcp --add-data "config.example.yaml:." --collect-all fastmcp main.py
-./dist/mcmcp
+pyinstaller --onefile --name mcp-mytools --add-data "config.example.yaml:." --collect-all fastmcp main.py
+./dist/mcp-mytools
 ```
 
 ## Configuration
@@ -28,7 +28,7 @@ pyinstaller --onefile --name mcmcp --add-data "config.example.yaml:." --collect-
 
 ```yaml
 server:
-  name: mcmcp
+  name: mcp-mytools
   transport: http          # stdio / http / sse / streamable-http
   host: 127.0.0.1
   port: 8000

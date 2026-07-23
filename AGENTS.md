@@ -2,7 +2,7 @@
 
 ## Project
 
-`mcmcp` — 基于 FastMCP 的自定义 MCP server，在 `allowed_folders` 白名单内执行受限命令。入口：`src/server.py:run()` 或 `main.py`。
+`mcp-mytools` — 基于 FastMCP 的自定义 MCP server，在 `allowed_folders` 白名单内执行受限命令。入口：`src/server.py:run()` 或 `main.py`。
 
 ## Commands
 
@@ -18,7 +18,7 @@ uv run pytest tests/test_server.py -k podman -v  # 单文件/关键词
 npx pyright
 
 # 构建独立二进制
-pyinstaller --onefile --name mcmcp --add-data "config.example.yaml:." --collect-all fastmcp main.py
+pyinstaller --onefile --name mcp-mytools --add-data "config.example.yaml:." --collect-all fastmcp main.py
 ```
 
 ## Config
@@ -44,7 +44,7 @@ pyinstaller --onefile --name mcmcp --add-data "config.example.yaml:." --collect-
 
 ## Build / Artifacts
 
-- 构建命令：`pyinstaller --onefile --name mcmcp --add-data "config.example.yaml:." --collect-all fastmcp main.py`
+- 构建命令：`pyinstaller --onefile --name mcp-mytools --add-data "config.example.yaml:." --collect-all fastmcp main.py`
 - 输出目录：`build/`、`dist/`，均 gitignored。
 - 打包后首次运行在 exe 同目录生成 `config.yaml`。
 
