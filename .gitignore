@@ -1,12 +1,7 @@
-.venv/
-__pycache__/
-*.pyc
-*.egg-info/
-dist/
-build/
-.eggs/
-*.egg
+/target/
+config.yml
 config.yaml
-uv.lock
-*.spec
 .opencode
+state.yml
+state.yaml
+.env

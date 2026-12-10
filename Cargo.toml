@@ -1,0 +1,56 @@
+[package]
+name = "mcp-tmux-ex"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+description = "MCP server that exposes config-declared commands, executed in a dedicated tmux session"
+readme = "README.md"
+
+[[bin]]
+name = "mcp-tmux-ex"
+path = "src/main.rs"
+
+[lib]
+name = "mcp_tmux_ex"
+path = "src/lib.rs"
+
+[dependencies]
+schemars = { version = "1", features = ["derive"] }
+rmcp = { version = "3.12", default-features = false, features = [
+    "server",
+    "macros",
+    "schemars",
+    "transport-io",
+    "transport-streamable-http-server",
+] }
+tokio = { version = "1", features = [
+    "rt-multi-thread",
+    "macros",
+    "process",
+    "sync",
+    "time",
+    "signal",
+    "net",
+    "io-util",
+] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml_ng = "0.10"
+regex = "1"
+sha2 = "0.11"
+arc-swap = "1"
+notify = "9"
+clap = { version = "4", features = ["derive"] }
+rustix = { version = "1", features = ["process"] }
+uuid = { version = "1", features = ["v4"] }
+axum = "0.8"
+http = "1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+lto = "thin"
+strip = true
+panic = "abort"

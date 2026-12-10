@@ -2,60 +2,137 @@
 
 ## Project
 
-`mcp-mytools` — 基于 FastMCP 的自定义 MCP server，在 `allowed_folders` 白名单内执行受限命令。入口：`src/server.py:run()` 或 `main.py`。
+`mcp-tmux-ex` — Rust MCP server. It executes only the command templates declared in
+`config.yml`, inside a dedicated tmux session, and returns bounded output. The design
+rationale lives in `DESIGN.md`; user-facing docs in `README.md`.
+
+Tmux is the execution carrier (persistence, async polling, Ctrl-C). It is not an
+isolation boundary: commands run with the full privileges of the invoking user.
 
 ## Commands
 
 ```bash
-# 运行（首次运行若无 config.yaml 会从 config.example.yaml 生成）
-uv run python main.py
-
-# 测试
-uv run pytest                           # 全量
-uv run pytest tests/test_server.py -k podman -v  # 单文件/关键词
-
-# 类型检查
-npx pyright
-
-# 构建独立二进制
-pyinstaller --onefile --name mcp-mytools --add-data "config.example.yaml:." --collect-all fastmcp main.py
+cargo build --release
+cargo test                      # unit + config validation + real-tmux end-to-end
+cargo clippy --all-targets
+./target/release/mcp-tmux-ex -c config.yml --check-config
+./target/release/mcp-tmux-ex -c config.yml
 ```
 
-## Config
+Cross-compile / static: `cargo build --release --target x86_64-unknown-linux-musl`.
 
-- `config.yaml` — 用户实际编辑的配置文件，gitignored。
-- `config.example.yaml` — 配置说明/示例，tracked in git，展示所有可配项及格式。
-- 首次运行时，若 `config.yaml` 不存在，代码会自动从 `config.example.yaml` 复制一份作为初始化。
-- 日常修改直接改 `config.yaml`，不需要同步回 example。example 只在你新增/调整配置项时作为参考更新。
+## Layout
 
-## Security Model
+```
+src/main.rs           CLI, root check, startup, SIGHUP + watcher reload
+src/config/mod.rs     serde models (deny_unknown_fields) + load
+src/config/validate.rs static validation: deny list, program provenance, placeholder/param consistency
+src/security.rs       built-in deny list, shell escaping, control chars, config-file integrity
+src/render.rs         placeholder parsing, parameter validation, argv assembly
+src/watch.rs          config file watcher (matches the -c file name)
+src/tmux.rs           dedicated socket, windows, idle probe, send/capture
+src/exec.rs           scheduling, per-window lock, timeout, markers, truncation, audit
+src/audit.rs          JSONL writer + RFC3339 formatting
+src/state.rs          key-value state file: load/save, atomic replace, owner + symlink checks
+src/raw.rs            raw-mode segmentation and first-token deny check
+src/mcp.rs            ten tools, stdio/http transports, loopback-aware bearer auth
+```
 
-- 所有工具命令通过 `allowed_subcommands` 白名单控制。
-- `git pull` 受 `allowed_branches` 限制。
-- 启动时执行 `config_audit`，若有发现则交互确认（非交互模式跳过）。
-- `git diff` 强制 `--stat`，只返回改动统计，不暴露文件内容。
+## Invariants (do not weaken)
+
+- Only declared templates are runnable. `podman` templates are limited to the compile-time
+  allowlist of leaf subcommands, and the subcommand must be the literal first argument (no
+  global flags or placeholders before it); `systemctl` arguments must start with `--user`.
+- Parameter order is fixed: normalize → validate → substitute → **escape per argv element**.
+  Escaping after substitution is what makes injection impossible.
+- Control characters (`\x00-\x1f\x7f`) are rejected in parameters, config literals and raw commands.
+- `program` must be absolute, executable, root-owned, not group/other-writable, and not
+  inside a directory others can write (sticky directories aside). The canonical path is
+  pinned at load time and is what runs; immediately before every send it is re-checked and
+  must still resolve to itself (a swapped symlink or directory component is rejected).
+- The config file must be owned by the running user, not a symlink, not group/other-writable.
+- The process refuses to start as root (except `--check-config`).
+- Non-loopback HTTP requires a bearer token; `X-Forwarded-For` is never trusted. Host
+  validation is never disabled: a wildcard bind requires `server.allowed_hosts`, and an empty
+  `server.allowed_origins` rejects every request carrying an `Origin` header.
+- Window names are `cmd-<command>`, and command names may not contain `.` (tmux reads it as a
+  pane separator). One window per command plus a raw window (default `cmd-raw`): same
+  window ⇒ serial, different windows ⇒ parallel.
+- Every state-changing call writes exactly one audit line — `ok`/`failed`/`timeout` for runs,
+  `rejected`/`busy`/`cancelled` for refusals and interrupts; `poll` is read-only. The file is
+  0600, a directory it creates is 0700, and a pre-existing file not owned by the running user
+  (or a non-sticky world-writable directory) is refused.
+- `state.path`, when set, is a key-value file written only by `state_set`/`state_delete`.
+  A relative path is resolved against the config file's directory.
+  Each value is capped at 8 KiB and the file at 1 MiB; keys match
+  `[A-Za-z0-9][A-Za-z0-9_.-]{0,127}`. Disk is written before the in-memory map
+  changes, the file is 0600, a directory it creates is 0700, a symlink or a file not owned by
+  the running user is refused, and a corrupt file fails startup/reload instead of
+  loading empty. `state_list`/`state_get` are read-only; writes log one audit line
+  with the key and byte count, never the value.
+- Raw commands are rejected when a segment's first token (after wrappers, skipping each
+  wrapper's option values; `env -S` values are parsed as their own command line) or an
+  `-exec`/`-ok` payload is on the deny list, when the string is empty, has a word-initial
+  `#` (after whitespace, `;|&()<>`, or a backtick), ends with `\`/`|`/`&`/`;`/`>`/`<`, or has
+  an unbalanced quote.
+
+## Tmux quirks
+
+- A private socket (`-L <socket> -f /dev/null`) keeps `~/.tmux.conf` and the user's sessions
+  out of the picture. A server with no sessions exits immediately (`exit-empty`), so the
+  first `new-session` both starts the server and creates the session; options follow.
+- `SHELL` is pinned to bash, so tmux's initial `default-shell` is never the user's zsh
+  (which would source `.zshenv`).
+- Every run is wrapped in a subshell with `__MCP_START_<nonce>__` /
+  `__MCP_DONE_<nonce>__<code>`. The start marker bounds the capture to that run; the
+  completion marker is authoritative, because output beyond `capture_lines` pushes the start
+  marker out of the window — extraction then degrades to "everything before the completion
+  marker" but still reports `exit_code`. Lines mentioning `__MCP_` are filtered, which also
+  drops the terminal echo of the typed line.
+- Idle detection requires `pane_current_command == bash` and the pane shell's own process
+  group to be the terminal foreground group; it never types a probe into a possibly busy
+  program.
+- Reload never kills a busy window; it waits for the holder to clear, and closes windows on
+  the pre-reload tmux instance (a disabled or renamed raw window is included).
+
+## Config quirks
+
+- Config is loaded once at startup; hot reload swaps an `Arc<Runtime>` atomically. On failure
+  the old config stays and `config_warning` is exposed via `list_commands`. An unchanged file
+  is never re-processed, including a broken one, but a reload still re-reads the bearer token.
+- Reload applies `audit.*` (the `AuditLog` is swapped too) and rotates `server.auth`. A change
+  to `server.transport`/`host`/`port`/`allowed_hosts`/`allowed_origins` is rejected with a
+  restart hint: those are baked into the running listener.
+- `server.name` is the MCP server name returned by `initialize`; `get_info` reads it from the
+  current runtime, so a reloaded name reaches the next session.
+- Load-time rules beyond serde: `type` is `string` or `integer`, `enum` is non-empty, group
+  `unit`/`tag` and `cwd`/enum values reject control characters, `tmux.path`/`tmux.shell` must
+  be executable, `tmux.env_passthrough` may not override `PATH`/`SHELL`/`TERM`, and an entry
+  name may appear in only one group (`check_version` looks it up by name alone).
+- The watcher matches the config file's **actual name** (from `-c`), not `config.yml`.
+- The bearer token lives in `App::auth_token` and is rotated on reload, including SIGHUP when
+  the config text is unchanged.
+- `Scalar` keeps `tag: 1.20` as `"1.20"` (YAML would otherwise make it 1.2).
+- Group entries accept arbitrary string fields addressable as `${name.<field>}`;
+  `name`/`unit`/`tag` are reserved.
+- `allowed_folders` constrains only an explicit `cwd`; the binary directory is always allowed.
+  Entries are canonicalised at load; a plain entry matches that directory only, `/**` opts
+  into the subtree.
+- A parameter may draw from several groups (`groups: [a, b]`) instead of one; entry names
+  must still be unique across all groups. A template may have **at most one** group-backed
+  parameter. An omitted parameter may fall back to `default`, which is substituted after that
+  parameter and may only reference it (`${name.tag}`); a default without placeholders is
+  checked at load time for normalize/enum/type/match/max_len, and its `${name.<field>}`
+  references must resolve on every entry.
+- `tag_increasing` belongs on the version parameter, never on the group parameter; its
+  baseline is the `tag` of the entry selected by the template's single group parameter.
+- `execution.timeout_seconds` fills templates that omit `timeout_seconds` after validation,
+  so an explicit `0` still fails; read timeouts through `CommandTemplate::timeout(cfg)`.
 
 ## Testing
 
-- `pytest.ini_options`: `testpaths=["tests"]`, `asyncio_mode="auto"`, integration marker。
-- `tests/conftest.py` 提供 `mock_subprocess_run`、`allowed_tmp_path`、`temp_git_repo` fixtures。
-- 集成测试（`@pytest.mark.integration`）需要真实二进制：`tmux`、`podman`、`git`。
-- `tests/test_tmux.py` 包含真实 tmux 集成测试，需要 tmux server 运行。
-
-## Build / Artifacts
-
-- 构建命令：`pyinstaller --onefile --name mcp-mytools --add-data "config.example.yaml:." --collect-all fastmcp main.py`
-- 输出目录：`build/`、`dist/`，均 gitignored。
-- 打包后首次运行在 exe 同目录生成 `config.yaml`。
-
-## Git Workflow
-
-- `main`：稳定分支，合入前需测试通过。
-- `dev`：功能分支，开发完成后 squash merge 到 main。
-- Commit 格式：`type: description`，type 包括 `feat`、`fix`、`chore`。
-
-## Quirks
-
-- `config` 模块在导入时即加载配置（`config = Config.load(_config_path)`），修改配置后需要重新启动进程才能生效。
-- `podman-compose` 的镜像由 compose 文件自行管理，MCP 不干预。
-- `tmux send` 可执行 `allowed_commands` 中配置的任意命令，安全由用户负责。
+- Unit tests live next to the code; `tests/config_validation.rs` covers load-time rules.
+- `tests/reload.rs` guards the watcher filename rule.
+- `tests/tmux_flow.rs` starts a real tmux server on a random socket and is skipped when
+  `/usr/bin/tmux` is missing. It runs as the current user; the binary's root check is only
+  in `main`, so tests work even as root.

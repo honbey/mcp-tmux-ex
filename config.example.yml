@@ -1,0 +1,122 @@
+# mcp-tmux-ex configuration.
+#
+# Copy to `config.yml` next to the binary (or pass -c/--config).
+# Unknown fields are rejected: a typo must not silently disable a check.
+version: 1
+
+server:
+  name: mcp-tmux-ex
+  transport: http            # http | stdio
+  host: 127.0.0.1            # non-loopback hosts REQUIRE a bearer token
+  port: 8000
+  auth:
+    # token is read from this env var (or bearer_token_file); it is required
+    # only for non-loopback peers. Loopback requests are trusted.
+    bearer_token_env: MCP_TMUX_EX_TOKEN
+    # bearer_token_file: /etc/mcp-tmux-ex/token
+  # Required when host is 0.0.0.0 / :: : list every name or IP clients use.
+  # The Host allowlist is the DNS-rebinding defence and is never disabled.
+  allowed_hosts: []
+  # Empty means "reject any request carrying an Origin header" (browsers always
+  # send one, MCP clients never do). Add ['https://app.example'] for a web UI.
+  allowed_origins: []
+
+tmux:
+  path: /usr/bin/tmux
+  socket: mcp-tmux-ex        # tmux -L <socket>, isolated from your tmux server
+  server_config: /dev/null   # tmux -f <file>, never loads ~/.tmux.conf
+  session: mcp-tmux-ex       # created on demand, one window per command
+  shell: /bin/bash           # NOT your login shell: zsh aliases/rc never apply
+  shell_args: ["--noprofile", "--norc"]
+  history_limit: 2000
+  env_path: /usr/local/bin:/usr/bin:/bin
+  env_passthrough: [HOME, XDG_RUNTIME_DIR, DBUS_SESSION_BUS_ADDRESS, LANG]
+
+execution:
+  timeout_seconds: 30
+  max_output_chars: 10000     # hard cap; tool calls can only lower it
+  capture_lines: 50           # 10..100
+
+audit:
+  enabled: true
+  path: ~/.local/state/mcp-tmux-ex/audit.jsonl
+
+# Optional key-value file the MCP maintains through the state_* tools. It never
+# feeds command rendering; a relative path resolves against this file's directory.
+# state:
+#   path: state.yml
+
+raw:
+  # A deliberate hole: full shell commands, denied programs still blocked.
+  # Keep it false unless you really want a "just run this" tool. Word-initial
+  # '#' and trailing '\' / '|' / '&' / ';' are rejected: they either swallow
+  # the completion marker or break the composed line. Unbalanced quotes too.
+  enabled: false
+  timeout_seconds: 60
+  window: cmd-raw
+
+security:
+  # Extra denied programs (basenames). The built-in list cannot be removed:
+  # shutdown, reboot, poweroff, sudo, su, pkexec, dd, mkfs.*, mount, ...
+  deny_binaries: []
+
+# Extra directories a template `cwd` may point at (`/**` = subtree; a plain
+# entry matches that directory only).
+# The binary's own directory is always allowed as the default cwd.
+allowed_folders: []
+#  - /home/you/projects/**
+#  - /var/lib/containers/**
+
+groups:
+  containers:
+    # name  = container name (also used as ${name})
+    # unit  = systemd user unit, defaults to <name>.service
+    # tag   = currently deployed tag; for floating tags it is what gets pulled,
+    #         for numeric tags it is the baseline used by check_version
+    # any extra field is addressable as ${name.<field>}
+    - {name: app-one, image: docker.io/acme/app-one, tag: latest}
+    - {name: app-two, image: docker.io/acme/app-two, tag: stable}
+    - {name: app-three, image: docker.io/acme/app-three, tag: 1.2.3}
+
+commands:
+  # Floating tags: the tag comes from the group, the caller cannot choose it.
+  - name: image_pull
+    description: |
+      Pull the configured tag of a container image.
+      Long operation: prefer wait=false, then poll. Takes effect after
+      service_restart.
+    program: /usr/bin/podman
+    args: ["pull", "${name.image}:${name.tag}"]
+    params:
+      name: {group: containers}
+    timeout_seconds: 600
+
+  - name: service_restart
+    description: "Restart the rootless user unit that backs a container."
+    program: /usr/bin/systemctl
+    args: ["--user", "restart", "${name.unit}"]
+    params:
+      name: {group: containers}
+
+  - name: container_logs
+    description: "Tail a container's logs."
+    program: /usr/bin/podman
+    args: ["logs", "--tail", "${lines}", "${name}"]
+    params:
+      name: {group: containers}
+      lines: {type: integer, min: 1, max: 200}
+
+  # Numeric tags are not pullable here on purpose: check_version only reports
+  # whether a candidate is newer. To enable pulling them, add a template that
+  # takes a `tag` parameter and gates it with the built-in validator:
+  #
+  # - name: image_pull_versioned
+  #   program: /usr/bin/podman
+  #   args: ["pull", "${name.image}:${tag}"]
+  #   params:
+  #     name: {group: containers, normalize: [strip_suffix:.service]}
+  #     tag:
+  #       type: string
+  #       match: '\A[0-9]+(\.[0-9]+){0,2}\z'
+  #       validators: [tag_increasing]
+  #   timeout_seconds: 600
