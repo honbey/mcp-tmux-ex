@@ -144,6 +144,11 @@ jobs:
     needs: [version, build]
     runs-on: ubuntu-latest
     steps:
+      # `gh release create --verify-tag` resolves the tag through git, so the
+      # job needs a checkout even though the files come from the artifacts.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.version.outputs.tag }}
       - uses: actions/download-artifact@v8
         with:
           path: dist
