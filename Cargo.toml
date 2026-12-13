@@ -2,7 +2,7 @@
 name = "mcp-tmux-ex"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.91"
 license = "MIT"
 description = "MCP server that exposes config-declared commands, executed in a dedicated tmux session"
 readme = "README.md"

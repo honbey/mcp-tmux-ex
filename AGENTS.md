@@ -89,9 +89,12 @@ src/mcp.rs            ten tools, stdio/http transports, loopback-aware bearer au
   marker out of the window — extraction then degrades to "everything before the completion
   marker" but still reports `exit_code`. Lines mentioning `__MCP_` are filtered, which also
   drops the terminal echo of the typed line.
-- Idle detection requires `pane_current_command == bash` and the pane shell's own process
-  group to be the terminal foreground group; it never types a probe into a possibly busy
-  program.
+- Idle detection reads `#{pane_pid}` and then `comm`/`pgrp`/`tpgid` from
+  `/proc/<pid>/stat`: `comm` must be the configured shell and its own process group must be
+  the terminal's foreground group (`tpgid == pgrp`), which a child shell cannot satisfy.
+  `#{pane_current_command}` is not used (tmux 3.6 reports `tmux` for a fresh pane). A pane
+  that is still forking its shell is retried for up to 500ms before it counts as busy. It
+  never types a probe into a possibly busy program.
 - Reload never kills a busy window; it waits for the holder to clear, and closes windows on
   the pre-reload tmux instance (a disabled or renamed raw window is included).
 

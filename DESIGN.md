@@ -29,7 +29,7 @@ tmux 是执行载体（提供持久会话、异步轮询、中断能力）。age
 | agent 执行任意 shell | 只接受模板名 + 结构化参数；参数不进入 shell 解析（先校验、后转义、逐元素拼装） |
 | 参数注入（换行变成回车、引号逃逸） | 参数值拒绝 `\x00-\x1f\x7f`；每个 argv 元素单独单引号转义 |
 | shell 的 alias/function 劫持 | 窗口用 `--noprofile --norc` 起 shell；程序一律绝对路径 |
-| 命令敲进正在运行的程序（如 `vim`、交互式 prompt） | 命令↔窗口一对一 + 执行前读 `pane_current_command`，不向窗格输入探测字符 |
+| 命令敲进正在运行的程序（如 `vim`、交互式 prompt） | 命令↔窗口一对一 + 执行前从 `/proc/<pane_pid>/stat` 判断窗格 shell 是否为前台进程组，不向窗格输入探测字符 |
 | 提权 | 启动即拒绝 root；内置黑名单含 sudo/su/doas/pkexec |
 | 配置被他人篡改 | 配置必须属主 == 运行用户、非符号链接、非 group/other 可写；不满足则拒绝启动/拒绝重载 |
 | 远程调用 | 非回环必须 bearer token；不信任 `X-Forwarded-For` |
@@ -164,7 +164,7 @@ raw:
   ```
 
 - **起止标记**：起始标记把抓取范围限定在本次执行（窗口里留着旧输出也不会算进来）；完成标记是权威信号，输出超过 `capture_lines` 把起始标记顶出窗口时，仍能从它取到退出码（§7）。
-- **空闲探测**：发送前读 `#{pane_current_command}` 和 `#{pane_pid}`；命令名等于窗格 shell 还不够，还要通过 `/proc/<pane_pid>/stat` 确认终端的 foreground process group 就是 pane shell 自己的进程组，否则子 bash 会被误判为空闲。不向窗格输入任何字符，避免把探测文本敲进正在运行的程序。发送用 `send-keys -l --`（避免 tmux 把字符串当键名），回车单独发送。
+- **空闲探测**：发送前读 `#{pane_pid}`，再从 `/proc/<pane_pid>/stat` 取 `comm`、`pgrp`、`tpgid`；`comm` 必须等于配置的 shell（`bash`），且 `tpgid == pgrp`——终端的 foreground process group 就是 pane shell 自己的组，子 bash 会夺取前台组因此不满足。不使用 `#{pane_current_command}`：tmux 3.6 对刚建的窗格返回 `tmux`。新建窗格从 fork 到 exec 之间也还不是 shell，所以发送前的探测最多重试 500ms 才判定 `busy`。不向窗格输入任何字符，避免把探测文本敲进正在运行的程序。发送用 `send-keys -l --`（避免 tmux 把字符串当键名），回车单独发送。
 - **超时**：达到 `timeout_seconds` 先补一次捕获；完成标记已出现就按真实退出码上报，否则发 `C-c` 并记 `timeout`。
 - **取消**：`cancel(invocation_id)` → `C-c`。
 - **输出清洗**：去掉 ANSI 转义；把 `\r` 覆盖式进度行压成最后状态；剥离起止标记行。

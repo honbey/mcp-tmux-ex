@@ -1,0 +1,96 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-
+      - name: cargo fmt
+        run: cargo fmt --check
+      - name: cargo clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+  msrv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.91"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: ${{ runner.os }}-msrv-${{ hashFiles('Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-msrv-
+      - name: cargo build with the declared rust-version
+        run: cargo build --locked
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-
+      # The runner's own tmux drifts with the image (3.6 on ubuntu-26.04);
+      # build the 3.5a release the deployment host runs so the flow tests
+      # exercise the same binary.
+      - name: build tmux 3.5a
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential bison libevent-dev libncurses-dev pkg-config
+          curl -fsSL -o /tmp/tmux.tar.gz \
+            https://github.com/tmux/tmux/releases/download/3.5a/tmux-3.5a.tar.gz
+          tar -xzf /tmp/tmux.tar.gz -C /tmp
+          cd /tmp/tmux-3.5a
+          ./configure --prefix=/usr
+          make -j"$(nproc)"
+          sudo make install
+          tmux -V
+      - name: cargo test
+        run: cargo test --locked --all-targets
+      - name: cargo build --release
+        run: cargo build --release --locked
+      - name: validate the example config
+        run: |
+          tmp=$(mktemp -d)
+          sed -E 's#^([[:space:]]*program:).*#\1 /bin/echo#' config.example.yml > "$tmp/config.yml"
+          chmod 600 "$tmp/config.yml"
+          ./target/release/mcp-tmux-ex -c "$tmp/config.yml" --check-config
+          ./target/release/mcp-tmux-ex --version

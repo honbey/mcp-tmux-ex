@@ -14,6 +14,10 @@ use tokio::process::Command;
 use crate::config::TmuxConfig;
 
 const CLIENT_TIMEOUT: Duration = Duration::from_secs(5);
+/// How long a freshly created pane may take to exec its shell before it is
+/// called busy.
+const IDLE_SETTLE: Duration = Duration::from_millis(500);
+const IDLE_STEP: Duration = Duration::from_millis(20);
 
 #[derive(Debug, Clone)]
 pub struct Tmux {
@@ -159,39 +163,56 @@ impl Tmux {
         Ok(())
     }
 
-    /// Foreground command and the pane's shell PID in one tmux call. `None`
-    /// when the window is gone. The idle probe never types into the pane.
-    async fn pane_state(&self, window: &str) -> Option<(String, u32)> {
+    /// PID of the pane's own process. `None` when the window is gone. The
+    /// idle probe never types into the pane.
+    async fn pane_pid(&self, window: &str) -> Option<u32> {
         let target = self.target(window);
         let (stdout, _, ok) = self
-            .run(&[
-                "display-message",
-                "-p",
-                "-t",
-                &target,
-                "#{pane_current_command}\t#{pane_pid}",
-            ])
+            .run(&["display-message", "-p", "-t", &target, "#{pane_pid}"])
             .await
             .ok()?;
         if !ok {
             return None;
         }
-        let (cmd, pid) = stdout.trim().split_once('\t')?;
-        Some((cmd.to_string(), pid.parse().ok()?))
+        stdout.trim().parse().ok()
+    }
+
+    /// Probes until the pane is idle, up to `IDLE_SETTLE`. A window that was
+    /// just created forks its shell before exec, so one immediate probe can
+    /// still see the server's image: the pane is not busy, the shell is not
+    /// there yet. A genuinely busy window just costs the settle time once.
+    pub async fn wait_idle(&self, window: &str) -> bool {
+        let deadline = std::time::Instant::now() + IDLE_SETTLE;
+        loop {
+            if self.is_idle(window).await {
+                return true;
+            }
+            if std::time::Instant::now() >= deadline {
+                return false;
+            }
+            tokio::time::sleep(IDLE_STEP).await;
+        }
     }
 
     pub async fn is_idle(&self, window: &str) -> bool {
-        let Some((cmd, pid)) = self.pane_state(window).await else {
+        let Some(pid) = self.pane_pid(window).await else {
             return false;
         };
         let shell = Path::new(&self.cfg.shell)
             .file_name()
             .map(|s| s.to_string_lossy().to_string())
             .unwrap_or_else(|| "bash".into());
-        // The process name alone cannot tell the pane shell from a child
-        // `bash`; compare the terminal's foreground process group with the
-        // pane shell's own group.
-        cmd == shell && foreground_is_shell(pid)
+        // `#{pane_current_command}` is not used: tmux 3.6 reports "tmux" for a
+        // fresh pane. The process name comes from /proc instead. A child shell
+        // cannot pass the second half: its process group becomes the
+        // terminal's foreground group, so tpgid no longer equals the pane
+        // shell's own group.
+        let probe = std::fs::read_to_string(format!("/proc/{pid}/stat"))
+            .ok()
+            .and_then(|stat| stat_comm_pgrp_tpgid(&stat));
+        probe
+            .as_ref()
+            .is_some_and(|(comm, pgrp, tpgid)| *comm == shell && tpgid == pgrp)
     }
 
     /// Sends one line literally and presses Enter. `-l` stops tmux from
@@ -238,10 +259,12 @@ impl Tmux {
     }
 }
 
-/// `/proc/<pid>/stat`: `pgrp` and `tpgid`, skipping the parenthesised comm
-/// (which may itself contain spaces and parentheses).
-fn stat_pgrp_tpgid(stat: &str) -> Option<(i32, i32)> {
-    let rest = stat.rsplit_once(')')?.1;
+/// `/proc/<pid>/stat`: `comm`, `pgrp` and `tpgid`. The comm is parenthesised
+/// and may itself contain spaces and parentheses, so it is read between the
+/// first `(` and the last `)`.
+fn stat_comm_pgrp_tpgid(stat: &str) -> Option<(String, i32, i32)> {
+    let (head, rest) = stat.rsplit_once(')')?;
+    let comm = head.get(head.find('(')? + 1..)?.to_string();
     let mut fields = rest.split_whitespace();
     let _state = fields.next()?;
     let _ppid = fields.next()?;
@@ -249,14 +272,7 @@ fn stat_pgrp_tpgid(stat: &str) -> Option<(i32, i32)> {
     let _session = fields.next()?;
     let _tty_nr = fields.next()?;
     let tpgid = fields.next()?.parse().ok()?;
-    Some((pgrp, tpgid))
-}
-
-fn foreground_is_shell(pid: u32) -> bool {
-    let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else {
-        return false;
-    };
-    matches!(stat_pgrp_tpgid(&stat), Some((pgrp, tpgid)) if tpgid == pgrp)
+    Some((comm, pgrp, tpgid))
 }
 
 #[cfg(test)]
@@ -264,10 +280,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_pgrp_and_tpgid_around_a_comm_with_spaces() {
+    fn parses_comm_pgrp_and_tpgid_around_a_comm_with_spaces() {
         let stat = "123 (bash (x)) S 1 123 123 34816 456 0 0";
-        assert_eq!(stat_pgrp_tpgid(stat), Some((123, 456)));
+        assert_eq!(
+            stat_comm_pgrp_tpgid(stat),
+            Some(("bash (x)".into(), 123, 456))
+        );
         let stat = "123 (bash) S 1 123 123 34816 123 0 0";
-        assert_eq!(stat_pgrp_tpgid(stat), Some((123, 123)));
+        assert_eq!(stat_comm_pgrp_tpgid(stat), Some(("bash".into(), 123, 123)));
     }
 }

@@ -587,7 +587,7 @@ impl App {
             );
             return RunResult::simple("rejected", e);
         }
-        if !rt.tmux.is_idle(&window).await {
+        if !rt.tmux.wait_idle(&window).await {
             let holder = self.holder(&window).unwrap_or_else(|| "unknown".into());
             let reason = format!("window '{window}' has a running process (invocation {holder})");
             self.audit_refusal(
