@@ -3,26 +3,61 @@ name: release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag, for example v0.1.0
+        required: true
+        type: string
 
 permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      version: ${{ steps.resolve.outputs.version }}
+    steps:
+      - name: Resolve the release version
+        id: resolve
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          tag="${INPUT_TAG:-${REF_NAME}}"
+          case "${tag}" in
+            v[0-9]*) ;;
+            *)
+              echo "::error::'${tag}' is not a v-prefixed version tag"
+              exit 1
+              ;;
+          esac
+          echo "tag=${tag}" >> "${GITHUB_OUTPUT}"
+          echo "version=${tag#v}" >> "${GITHUB_OUTPUT}"
+
   verify:
+    needs: version
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # A manual run starts on a branch, so check out the tag itself: the
+      # artifacts must come from the commit being released.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.version.outputs.tag }}
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry
@@ -30,12 +65,15 @@ jobs:
             target
           key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-
-      - name: tag matches the crate version
+      - name: The tag matches the crate version
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
-          version=$(cargo metadata --no-deps --format-version 1 \
+          set -euo pipefail
+          crate=$(cargo metadata --no-deps --format-version 1 \
             | python3 -c 'import json,sys; print(json.load(sys.stdin)["packages"][0]["version"])')
-          if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
-            echo "::error::tag ${GITHUB_REF_NAME} does not match Cargo.toml version v${version}"
+          if [ "${VERSION}" != "${crate}" ]; then
+            echo "::error::tag v${VERSION} does not match Cargo.toml version ${crate}"
             exit 1
           fi
       - name: cargo fmt
@@ -59,7 +97,7 @@ jobs:
         run: cargo test --locked --all-targets
 
   build:
-    needs: verify
+    needs: [version, verify]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -68,11 +106,13 @@ jobs:
           - x86_64-unknown-linux-musl
           - x86_64-unknown-linux-gnu
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.version.outputs.tag }}
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry
@@ -83,35 +123,43 @@ jobs:
       - name: cargo build
         run: cargo build --release --locked --target ${{ matrix.target }}
       - name: package
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
         run: |
           set -eu
-          name="mcp-tmux-ex-${GITHUB_REF_NAME}-${{ matrix.target }}"
+          name="mcp-tmux-ex-${TAG}-${{ matrix.target }}"
           mkdir -p "dist/${name}"
           strip "target/${{ matrix.target }}/release/mcp-tmux-ex"
           cp "target/${{ matrix.target }}/release/mcp-tmux-ex" "dist/${name}/"
           cp README.md DESIGN.md config.example.yml LICENSE "dist/${name}/"
           tar -C dist -czf "dist/${name}.tar.gz" "${name}"
           (cd dist && sha256sum "${name}.tar.gz" > "${name}.tar.gz.sha256")
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.target }}
           path: dist/*
           if-no-files-found: error
 
   publish:
-    needs: build
+    needs: [version, build]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
-      - name: create the release
+      - name: Publish the GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.version.outputs.tag }}
         run: |
-          flags=(--generate-notes --title "${GITHUB_REF_NAME}")
-          case "${GITHUB_REF_NAME}" in
+          set -euo pipefail
+          flags=(--title "${TAG}" --generate-notes --verify-tag)
+          case "${TAG}" in
             *-*) flags+=(--prerelease) ;;
           esac
-          gh release create "${GITHUB_REF_NAME}" dist/* "${flags[@]}"
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            echo "Release ${TAG} already exists, skipping"
+            exit 0
+          fi
+          gh release create "${TAG}" dist/* "${flags[@]}"
