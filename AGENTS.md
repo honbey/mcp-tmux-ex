@@ -21,6 +21,16 @@ cargo clippy --all-targets
 
 Cross-compile / static: `cargo build --release --target x86_64-unknown-linux-musl`.
 
+## Release
+
+- `main` is the only release branch; releases are annotated `vX.Y.Z` tags on commits
+  reachable from `origin/main` (or a `release/*` branch) and matching `Cargo.toml`'s version.
+- `release.yml` re-verifies the tag (fmt, clippy, tests on tmux 3.5a, version + ancestry),
+  builds musl and gnu archives with `BUILD-INFO`, attests them, and publishes them with
+  `SHA256SUMS` and generated notes. `workflow_dispatch` with `dry_run=true` builds the
+  dispatched ref without publishing.
+- Released tags are never moved or deleted; ship a new patch instead. See `RELEASING.md`.
+
 ## Layout
 
 ```
