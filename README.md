@@ -21,6 +21,24 @@ cp config.example.yml config.yml            # 与二进制同目录，或 -c 指
 
 首次运行不会自动生成配置：找不到 `config.yml` 直接报错并提示 `-c`。
 
+## 预编译二进制
+
+GitHub Release 提供 `x86_64-unknown-linux-musl`（全静态）和 `x86_64-unknown-linux-gnu` 两种包：
+
+```bash
+TAG=v0.2.0
+REPO=<owner>/mcp-tmux-ex
+TARGET=x86_64-unknown-linux-musl
+mkdir -p /tmp/mcp-tmux-ex-release
+gh release download "$TAG" -R "$REPO" -D /tmp/mcp-tmux-ex-release
+(cd /tmp/mcp-tmux-ex-release && sha256sum -c SHA256SUMS)
+gh attestation verify \
+  "/tmp/mcp-tmux-ex-release/mcp-tmux-ex-${TAG}-${TARGET}.tar.gz" -R "$REPO"
+tar -xzf "/tmp/mcp-tmux-ex-release/mcp-tmux-ex-${TAG}-${TARGET}.tar.gz" -C /tmp/mcp-tmux-ex-release
+```
+
+包内含二进制、`README.md`、`DESIGN.md`、`config.example.yml`、`LICENSE` 和 `BUILD-INFO`（源码提交、workflow run、`rustc -vV`）。`SHA256SUMS` 与 attestation 从首个按当前流程发布的版本开始提供；发布与部署校验流程见 `RELEASING.md`。
+
 ## 配置要点
 
 完整示例见 `config.example.yml`，设计说明见 `DESIGN.md`。
